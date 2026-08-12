@@ -38,6 +38,23 @@ When no data is uploaded, personas are explicitly instructed to flag that their 
 is ungrounded rather than bluffing a specific number — this was a deliberate choice to
 reduce the "plausible-sounding but fabricated" failure mode named in the brief.
 
+**Two failures I found and fixed during testing.** Manual testing surfaced two concrete
+grounding/reliability bugs, not just theoretical risks. First, personas would sometimes
+invent a colleague's name when asked to address them directly, because prompts only
+referenced colleagues by role ("the CMO"), never by actual name — the model had to
+guess, and guessed wrong (e.g. addressing the CMO as "Rachel" when the persona's real
+name was Marcus). Second, personas would occasionally state a precise-looking number
+(e.g. a CAC of "198.83") that did not actually appear anywhere in the uploaded data —
+exactly the "plausible-sounding but ungrounded" failure mode the brief warns about,
+happening despite the grounding layer technically working. I fixed both: the
+orchestrator now injects an explicit, real-named roster of the other selected personas
+into every prompt, and every prompt carries an explicit rule that any number cited must
+appear verbatim in the data block (or be a visibly-computed combination of two numbers
+that do), with an instruction to speak qualitatively instead of inventing a figure. I
+also added a regression test
+(`test_persona_prompts_include_named_roster_of_colleagues`) so the naming bug can't
+silently reappear.
+
 ## What I left out, and why
 
 No auth, no polish, no multi-agent "framework" (LangGraph/CrewAI/etc.) — the brief
@@ -57,8 +74,11 @@ itself a small ML problem better tackled in v2 with real usage data.
    inputs exceed what fits in a prompt.
 3. **Streaming + parallel persona calls** — Round 1 calls are independent and could run
    concurrently instead of sequentially, cutting latency ~4x.
-4. **Guardrails on numeric claims** — validate that any number a persona cites actually
-   appears in the grounding data, to catch hallucinated figures before they reach the CEO.
+4. **Programmatic guardrails on numeric claims** — the current fix is a prompt-level
+   instruction (see "Two failures I found and fixed" above), which reduces but doesn't
+   guarantee correctness. Next step: a post-generation check that parses numbers out of
+   each response and verifies they actually appear in the grounding data, flagging or
+   regenerating any response that fails.
 5. **Multi-user auth + per-org data isolation** — required before this touches real
    company data.
 6. **Persona memory/config** — let an org customize personas (add a CTO/CRO, adjust
